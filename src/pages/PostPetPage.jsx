@@ -4,6 +4,36 @@ import api, { getApiError } from '../api/client';
 import InnerLayout from '../components/InnerLayout';
 import { usePetHub } from '../context/PetHubContext';
 import { SWATCH_GRADS } from '../data/seed';
+import { BANGLADESH_DIVISIONS } from '../data/bangladeshDivisions';
+
+const MAX_PHOTOS = 5;
+
+function readPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error(`${file.name} is not a valid image.`));
+      img.onload = () => {
+        const max = 720;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const context = canvas.getContext('2d');
+        if (!context) {
+          reject(new Error('Could not process the selected photo.'));
+          return;
+        }
+        context.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.72));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function PostPetPage() {
   const navigate = useNavigate();
@@ -19,29 +49,25 @@ export default function PostPetPage() {
   const [area, setArea] = useState('');
   const [desc, setDesc] = useState('');
   const [pick, setPick] = useState(0);
-  const [photo, setPhoto] = useState(null);
-  const [photoNote, setPhotoNote] = useState('JPG or PNG · one clear photo');
+  const [photos, setPhotos] = useState([]);
   const [error, setError] = useState('');
 
-  const handlePhotoChange = (e) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    const r = new FileReader();
-    r.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const max = 720;
-        const scale = Math.min(1, max / Math.max(img.width, img.height));
-        const c = document.createElement('canvas');
-        c.width = Math.round(img.width * scale);
-        c.height = Math.round(img.height * scale);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        setPhoto(c.toDataURL('image/jpeg', 0.72));
-        setPhotoNote('Photo added');
-      };
-      img.src = r.result;
-    };
-    r.readAsDataURL(f);
+  const handlePhotoChange = async (e) => {
+    const selected = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!selected.length) return;
+    if (photos.length + selected.length > MAX_PHOTOS) {
+      setError(`Add up to ${MAX_PHOTOS} photos per listing.`);
+      return;
+    }
+
+    setError('');
+    try {
+      const addedPhotos = await Promise.all(selected.map(readPhoto));
+      setPhotos((current) => [...current, ...addedPhotos]);
+    } catch (err) {
+      setError(err.message || 'Could not process the selected photos.');
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -70,7 +96,7 @@ export default function PostPetPage() {
         health: health.trim() || 'Not specified',
         desc: cleanDesc,
         g: SWATCH_GRADS[pick],
-        img: photo,
+        images: photos,
         owner: user.email,
       });
       navigate(`/pet-details?id=${res.data.listing.id}&posted=1`);
@@ -197,11 +223,9 @@ export default function PostPetPage() {
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                   >
-                    <option>Dhaka</option>
-                    <option>Chattogram</option>
-                    <option>Sylhet</option>
-                    <option>Khulna</option>
-                    <option>Rajshahi</option>
+                    {BANGLADESH_DIVISIONS.map((division) => (
+                      <option key={division}>{division}</option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -229,32 +253,39 @@ export default function PostPetPage() {
                 onChange={(e) => setDesc(e.target.value)}
               ></textarea>
 
-              <label className="fld">Pet photo</label>
+              <label className="fld" htmlFor="pphoto">
+                Pet photos
+              </label>
               <div className="photoUpload">
                 <label className="filelabel" htmlFor="pphoto">
-                  Choose a photo
+                  Add photos
                 </label>
                 <input
                   id="pphoto"
                   type="file"
                   accept="image/*"
+                  multiple
                   style={{ display: 'none' }}
                   onChange={handlePhotoChange}
                 />
                 <span className="tiny muted" id="pnote">
-                  {photoNote}
+                  {photos.length} of {MAX_PHOTOS} photos
                 </span>
               </div>
-              <div
-                className="preview"
-                id="preview"
-                style={
-                  !photo
-                    ? { background: `linear-gradient(150deg,${SWATCH_GRADS[pick][0]},${SWATCH_GRADS[pick][1]})` }
-                    : undefined
-                }
-              >
-                {photo && <img src={photo} alt="Pet photo preview" />}
+              <div className="preview photo-previews" id="preview">
+                {photos.map((photo, index) => (
+                  <div className="photo-preview" key={`${index}-${photo.slice(0, 30)}`}>
+                    <img src={photo} alt={`Pet photo ${index + 1} preview`} />
+                    <button
+                      type="button"
+                      className="photo-remove"
+                      aria-label={`Remove photo ${index + 1}`}
+                      onClick={() => setPhotos((current) => current.filter((_, i) => i !== index))}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
               </div>
 
               <label className="fld" style={{ marginTop: 16 }}>

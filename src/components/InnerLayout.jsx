@@ -87,7 +87,11 @@ export default function InnerLayout({ activeNav, pageClass = '', title, children
                     )}
                   </Link>
                   <Link className="avatar" to="/profile" title={user.name}>
-                    {user.name.trim().charAt(0).toUpperCase()}
+                    {user.avatar ? (
+                      <img src={user.avatar} alt="" />
+                    ) : (
+                      user.name.trim().charAt(0).toUpperCase()
+                    )}
                   </Link>
                 </>
               ) : (

@@ -4,7 +4,7 @@ import { usePetHub } from '../context/PetHubContext';
 import MarkdownLite from './MarkdownLite';
 
 const WELCOME =
-  "Hi! I'm Cocoa, your PetHub AI assistant. How can I help you and your pet today?";
+  "Hey! This is Cocoa, your PetHub AI assistant. How can I help you and your pet today?";
 
 const QUICK_PROMPTS = [
   'How often should I vaccinate my pet?',

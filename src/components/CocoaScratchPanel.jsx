@@ -2,6 +2,22 @@ import { useEffect, useRef, useState } from 'react';
 import api, { getApiError } from '../api/client';
 import { usePetHub } from '../context/PetHubContext';
 
+// Shrinks the photo before sending it (the AI only needs about 224px, so this saves upload time).
+const shrink = (dataUrl, max = 800) =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k);
+      c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+
 export default function CocoaScratchPanel() {
   const { toast } = usePetHub();
   const timerRef = useRef(null);
@@ -57,7 +73,7 @@ export default function CocoaScratchPanel() {
     setResult({ pending: true, score: 0, meter: 0 });
 
     try {
-      const res = await api.post('/care/scratch-check', { imageLength: imgData.length });
+      const res = await api.post('/care/scratch-check', { image: await shrink(imgData) });
       timerRef.current = setTimeout(() => {
         setResult({ pending: false, ...res.data });
         setAnalysing(false);
@@ -74,7 +90,7 @@ export default function CocoaScratchPanel() {
       <div className="schead">
         <div>
           <h1>Scratch check</h1>
-          <p>Upload a clear photo of the affected skin. The AI returns a condition score from 0 to 1.</p>
+          <p>Upload a clear photo of your pet's skin or coat. The AI checks it for visible skin problems and gives a health score from 0 to 100.</p>
         </div>
       </div>
 
@@ -139,8 +155,7 @@ export default function CocoaScratchPanel() {
           {analysing ? 'Analysing…' : result && !result.pending ? 'Analyse again' : 'Analyse photo'}
         </button>
         <p className="tiny muted" style={{ marginTop: 10 }}>
-          Your photo stays on your device — only a numeric file size is sent to compute the demo
-          score. Nothing is uploaded anywhere.
+          Your photo is sent to PetHub's AI only to analyse it and is not saved.
         </p>
       </section>
 
@@ -154,8 +169,8 @@ export default function CocoaScratchPanel() {
         ) : (
           <div id="out">
             <div className="score">
-              <b id="val">{result.score.toFixed(2)}</b>
-              <span>/ 1 condition score</span>
+              <b id="val">{Math.round(result.score)}</b>
+              <span>/ 100 health score</span>
             </div>
             <div className="meter">
               <i id="meter" style={{ width: `${result.meter}%` }}></i>
@@ -175,8 +190,8 @@ export default function CocoaScratchPanel() {
               {result.advice}
             </p>
             <p className="tiny muted" style={{ marginTop: 12 }}>
-              Warning: this is a simulated result, not a veterinary diagnosis. Always confirm with a
-              vet.
+              Warning: this is an AI screening result, not a veterinary diagnosis. Always confirm
+              with a vet.
             </p>
           </div>
         )}

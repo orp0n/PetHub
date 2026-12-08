@@ -1,5 +1,7 @@
 node_modules/
-dist/
+dist/*
+!dist/sql/
+!dist/sql/**
 .env
 .env.*
 !.env.example

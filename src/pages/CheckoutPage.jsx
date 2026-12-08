@@ -4,6 +4,7 @@ import api, { getApiError } from '../api/client';
 import InnerLayout from '../components/InnerLayout';
 import { usePetHub } from '../context/PetHubContext';
 import { DB } from '../utils/db';
+import { BANGLADESH_DIVISIONS } from '../data/bangladeshDivisions';
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
@@ -154,11 +155,9 @@ export default function CheckoutPage() {
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                 >
-                  <option>Dhaka</option>
-                  <option>Chattogram</option>
-                  <option>Sylhet</option>
-                  <option>Khulna</option>
-                  <option>Rajshahi</option>
+                  {BANGLADESH_DIVISIONS.map((division) => (
+                    <option key={division}>{division}</option>
+                  ))}
                 </select>
               </section>
 

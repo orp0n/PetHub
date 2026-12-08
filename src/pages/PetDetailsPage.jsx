@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api, { getApiError } from '../api/client';
 import { PawSvg } from '../components/Icons';
 import InnerLayout from '../components/InnerLayout';
 import { usePetHub } from '../context/PetHubContext';
 import { DB } from '../utils/db';
+
+// How much the photo health score (0-100) can move the 0-5 AI score: 100 adds +0.5, 50 adds 0, 0 subtracts 0.5.
+const PHOTO_WEIGHT = .5;
 
 export default function PetDetailsPage() {
   const [searchParams] = useSearchParams();
@@ -27,8 +30,12 @@ export default function PetDetailsPage() {
     g: ['#FFE2D2', '#F7B79C'],
   });
   const [similar, setSimilar] = useState([]);
+  const [photoScoreFailed, setPhotoScoreFailed] = useState(false);
+  const [selectedPhoto, setSelectedPhoto] = useState(0);
+  const [photoOpen, setPhotoOpen] = useState(false);
   const [favs, setFavs] = useState([]);
   const [sentReqs, setSentReqs] = useState([]);
+  const photoTriggerRef = useRef(null);
 
   const [rname, setRname] = useState(user?.name || '');
   const [raddr, setRaddr] = useState('');
@@ -52,6 +59,7 @@ export default function PetDetailsPage() {
       .then(([petRes, favRes, reqRes]) => {
         if (!active) return;
         setP(petRes.data.listing);
+        setSelectedPhoto(0);
         setSimilar(petRes.data.similar || []);
         setFavs(favRes.data.favorites || []);
         setSentReqs(reqRes.data.sent || []);
@@ -63,6 +71,48 @@ export default function PetDetailsPage() {
       active = false;
     };
   }, [id, user.email, toast]);
+
+  useEffect(() => {
+    const photos = p.images?.length ? p.images : p.img ? [p.img] : [];
+    if (String(p.id) !== String(id) || !photos.length || typeof p.photoScore === 'number') {
+      return undefined;
+    }
+
+    let active = true;
+    setPhotoScoreFailed(false);
+    api
+      .post(`/listings/${encodeURIComponent(p.id)}/photo-score`)
+      .then((res) => {
+        if (active) {
+          setP((current) => ({ ...current, photoScore: Number(res.data.photoScore) }));
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setPhotoScoreFailed(true);
+          console.error('Automatic photo health assessment failed:', getApiError(err));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, p.id, p.img, p.images, p.photoScore]);
+
+  useEffect(() => {
+    if (!photoOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setPhotoOpen(false);
+    };
+
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+      photoTriggerRef.current?.focus();
+    };
+  }, [photoOpen]);
 
   if (!p.id) {
     return (
@@ -77,7 +127,34 @@ export default function PetDetailsPage() {
     );
   }
 
-  const ai = DB.assess(p);
+  const photos = p.images?.length ? p.images : p.img ? [p.img] : [];
+  const baseAi = DB.assess(p);
+  const photoBonus = typeof p.photoScore === 'number' ? (p.photoScore / 100 - 0.5) * PHOTO_WEIGHT : 0;
+  const hasPhotoScore = typeof p.photoScore === 'number';
+  const photoFactor = hasPhotoScore
+    ? {
+        label: 'Photo health score',
+        note: `${p.photoScore}/100 · ${p.photoScore >= 80 ? 'Good' : p.photoScore >= 50 ? 'Needs attention' : 'Vet check advised'}`,
+        ok: p.photoScore >= 80,
+      }
+    : {
+        label: 'Photo health score',
+        note: photos.length
+          ? photoScoreFailed
+            ? 'Could not check · try Cocoa'
+            : 'Checking photo automatically…'
+          : 'No photos',
+        ok: false,
+      };
+  // The photo health score row goes right after the "Photo provided" row (or at the end if that row is missing).
+  const photoRow = baseAi.factors.findIndex((f) => /^photo/i.test(f.label));
+  const factors = [...baseAi.factors];
+  factors.splice(photoRow >= 0 ? photoRow + 1 : factors.length, 0, photoFactor);
+  const ai = {
+    ...baseAi,
+    score: Math.min(5, Math.max(0, baseAi.score + photoBonus)),
+    factors,
+  };
   const isFav = favs.includes(p.id);
   const sent = sentReqs.filter((r) => r.listingId === p.id);
 
@@ -164,15 +241,66 @@ export default function PetDetailsPage() {
               id="phero"
               style={{ background: `linear-gradient(150deg,${p.g[0]},${p.g[1]})` }}
             >
-              {p.img && (
-                <img
-                  src={p.img}
-                  alt={p.name}
-                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
-                />
+              {photos.length ? (
+                <>
+                  <img src={photos[selectedPhoto]} alt={`${p.name} photo ${selectedPhoto + 1}`} />
+                  <button
+                    ref={photoTriggerRef}
+                    type="button"
+                    className="hero-photo-open"
+                    aria-label={`View ${p.name} photo ${selectedPhoto + 1} full screen`}
+                    onClick={() => setPhotoOpen(true)}
+                  />
+                </>
+              ) : (
+                <PawSvg width={150} height={150} fill="rgba(255,255,255,.85)" />
               )}
-              <PawSvg width={150} height={150} fill="rgba(255,255,255,.85)" />
             </div>
+            {photos.length > 1 && (
+              <div className="pet-photo-thumbnails" aria-label="Pet photos">
+                {photos.map((photo, index) => (
+                  <button
+                    key={index}
+                    type="button"
+                    className={`pet-photo-thumbnail${index === selectedPhoto ? ' on' : ''}`}
+                    aria-label={`Show photo ${index + 1}`}
+                    aria-pressed={index === selectedPhoto}
+                    onClick={() => setSelectedPhoto(index)}
+                  >
+                    <img src={photo} alt="" />
+                  </button>
+                ))}
+              </div>
+            )}
+            {photoOpen && (
+              <div
+                className="pet-photo-lightbox"
+                role="dialog"
+                aria-modal="true"
+                aria-label={`${p.name} photo`}
+                onClick={() => setPhotoOpen(false)}
+              >
+                <button
+                  type="button"
+                  className="pet-photo-lightbox-close"
+                  aria-label="Close full-screen photo"
+                  autoFocus
+                  onClick={() => setPhotoOpen(false)}
+                >
+                  ×
+                </button>
+                <img
+                  src={photos[selectedPhoto]}
+                  alt={`${p.name} photo ${selectedPhoto + 1}`}
+                  onClick={(event) => event.stopPropagation()}
+                />
+                {photos.length > 1 && (
+                  <span className="pet-photo-lightbox-count">
+                    {selectedPhoto + 1} / {photos.length}
+                  </span>
+                )}
+              </div>
+            )}
 
             <section className="aicard glass">
               <div className="aitop">
@@ -198,8 +326,10 @@ export default function PetDetailsPage() {
                 ))}
               </ul>
               <p className="tiny muted" style={{ margin: '14px 0 0' }}>
-                Generated by PetHub's AI from the pet photo and the shelter's description. It is a
-                recommendation only. Always meet the pet and speak to a vet before adopting.
+                PetHub automatically checks the listing photos for visible health concerns. This
+                is a recommendation, not a diagnosis. For a manual photo check, use{' '}
+                <Link to="/cocoa">Cocoa</Link>. Always meet the pet and speak to a vet before
+                adopting.
               </p>
             </section>
 

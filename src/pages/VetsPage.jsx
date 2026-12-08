@@ -4,13 +4,11 @@ import api, { getApiError } from '../api/client';
 import { SearchIcon } from '../components/Icons';
 import InnerLayout from '../components/InnerLayout';
 import { usePetHub } from '../context/PetHubContext';
+import { BANGLADESH_DIVISIONS } from '../data/bangladeshDivisions';
 
-const CITIES = [
-  { value: 'All', label: 'All cities' },
-  { value: 'Dhaka', label: 'Dhaka' },
-  { value: 'Chattogram', label: 'Chattogram' },
-  { value: 'Sylhet', label: 'Sylhet' },
-];
+const DIVISIONS = [{ value: 'All', label: 'All divisions' }].concat(
+  BANGLADESH_DIVISIONS.map((division) => ({ value: division, label: division }))
+);
 
 function renderStars(r) {
   return '★★★★★'.slice(0, Math.round(r)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(r));
@@ -42,28 +40,30 @@ export default function VetsPage() {
     <InnerLayout activeNav="vets" pageClass="vets-page" title="Find a vet | PetHub">
       <div className="wrap">
         <section className="vhero glass">
-          <h1>Vets near you</h1>
+          <h1>Find a veterinary clinic</h1>
           <p>
-            Hospitals and doctors across Bangladesh hours, services and consultation fees, all in
-            one list. Call them directly.
+            Search clinics by name, area, service, or division. Clinic details are loaded from the
+            PetHub database; call to confirm availability and fees.
           </p>
         </section>
 
         <div className="vbar">
-          <label className="search">
+          <label className="search" htmlFor="q">
             <SearchIcon />
             <input
               id="q"
-              placeholder="Search hospital, area or service"
+              placeholder="Search clinic, area or service"
+              aria-label="Search clinics by name, area, or service"
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
           </label>
           <div className="chipsrow">
-            {CITIES.map((c) => (
+            {DIVISIONS.map((c) => (
               <button
                 key={c.value}
                 type="button"
+                aria-pressed={city === c.value}
                 className={city === c.value ? 'on' : ''}
                 onClick={() => setCity(c.value)}
               >
@@ -90,19 +90,19 @@ export default function VetsPage() {
               {list.length ? (
                 list.map((v) => (
                   <article className="vcard glass" key={v.id}>
-                    <div className="vlogo">{v.name.charAt(0)}</div>
+                    <div className="vlogo">{v.name?.charAt(0) || 'V'}</div>
                     <div className="grow">
-                      <h3>{v.name}</h3>
+                      <h3>{v.name || 'Veterinary clinic'}</h3>
                       <div className="vmeta">
-                        <span>
-                          {v.area}, {v.city}
-                        </span>
-                        <span>·</span>
-                        <span style={{ color: '#A9705E' }}>
-                          {renderStars(v.rating)} {v.rating}
-                        </span>
-                        <span>·</span>
-                        <span>{v.dist}</span>
+                        <span>{[v.area, v.city].filter(Boolean).join(', ')}</span>
+                        {(v.rating > 0 || v.reviews > 0) && (
+                          <>
+                            <span>·</span>
+                            <span style={{ color: '#A9705E' }}>
+                              {renderStars(v.rating)} {v.rating} ({v.reviews} reviews)
+                            </span>
+                          </>
+                        )}
                       </div>
                       <div className="vspec">
                         {v.services.slice(0, 4).map((s) => (
@@ -114,7 +114,7 @@ export default function VetsPage() {
                       <span className={`open ${v.open ? 'yes' : 'no'}`}>
                         {v.open ? 'Open now' : 'Closed'}
                       </span>
-                      <span className="tiny muted">{v.hours}</span>
+                      <span className="tiny muted">{v.hours || 'Hours not listed'}</span>
                       <Link className="btn btn-ghost btn-sm" to={`/vet-profile?id=${v.id}`}>
                         View clinic
                       </Link>
@@ -131,31 +131,58 @@ export default function VetsPage() {
           </div>
 
           <aside className="mapcard glass">
-            <h2 className="sectitle">Nearby map</h2>
+            <h2 className="sectitle">Static map illustration</h2>
             <div className="map">
-              <svg viewBox="0 0 360 280" id="mapsvg">
-                <rect width="360" height="280" fill="none" />
-                <path d="M0 190 L360 150" stroke="#C4D8C9" strokeWidth="16" fill="none" />
-                <path d="M120 0 L150 280" stroke="#C4D8C9" strokeWidth="12" fill="none" />
-                <path d="M250 0 L230 280" stroke="#D3E3D7" strokeWidth="9" fill="none" />
-                {list.map((v, i) => {
-                  const x = 44 + ((i * 93) % 218);
-                  const y = 54 + ((i * 59) % 168);
-                  return (
-                    <g key={v.id}>
-                      <circle cx={x} cy={y} r="9" fill="#4E9B78" opacity=".18" />
-                      <circle cx={x} cy={y} r="5" fill="#2F6B50" />
-                      <text x={x + 10} y={y + 4} fontSize="9" fill="#3F5A4A" fontFamily="Inter">
-                        {v.area}
-                      </text>
-                    </g>
-                  );
-                })}
+              <svg
+                viewBox="0 0 360 280"
+                id="mapsvg"
+                role="img"
+                aria-label="Decorative map illustration, not showing real clinic locations"
+              >
+                <rect width="360" height="280" fill="#E8F1E9" />
+                <path
+                  d="M-20 62 C65 84 78 35 154 65 S270 93 380 42"
+                  stroke="#D4E5D8"
+                  strokeWidth="24"
+                  fill="none"
+                />
+                <path
+                  d="M-10 202 C66 156 112 221 184 182 S294 140 370 176"
+                  stroke="#D4E5D8"
+                  strokeWidth="20"
+                  fill="none"
+                />
+                <path
+                  d="M82 -20 C112 50 76 94 124 148 S153 240 130 300"
+                  stroke="#FFFFFF"
+                  strokeWidth="11"
+                  fill="none"
+                />
+                <path
+                  d="M269 -20 C230 50 292 103 244 151 S237 242 281 300"
+                  stroke="#FFFFFF"
+                  strokeWidth="11"
+                  fill="none"
+                />
+                <path
+                  d="M-10 128 C68 119 111 149 180 128 S281 109 370 123"
+                  stroke="#FFFFFF"
+                  strokeWidth="8"
+                  fill="none"
+                />
+                <path
+                  d="M37 18 L46 259 M185 0 L176 280 M329 18 L317 256"
+                  stroke="#C9D8CC"
+                  strokeWidth="2"
+                  strokeDasharray="5 7"
+                  fill="none"
+                />
               </svg>
-              <span className="legend">● Vet hospital</span>
+              <span className="legend">Map preview · not to scale</span>
             </div>
             <p className="mapnote">
-              Pins show the clinics in the list. Exact locations are confirmed by phone.
+              This static illustration does not show real clinic locations. Contact clinics directly
+              to confirm their address and directions.
             </p>
           </aside>
         </div>

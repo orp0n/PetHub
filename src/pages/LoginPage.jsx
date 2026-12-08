@@ -31,7 +31,12 @@ export default function LoginPage() {
     try {
       const res = await api.post('/auth/login', { email: cleanEmail, password: pass });
       const u = res.data.user;
-      DB.set('pethub_user', { name: u.name, email: u.email, role: u.role || 'Customer' });
+      DB.set('pethub_user', {
+        name: u.name,
+        email: u.email,
+        role: u.role || 'Customer',
+        avatar: u.avatar || '',
+      });
       await refresh();
       navigate(u.role === 'Admin' ? '/admin' : next);
     } catch (err) {

@@ -1,5 +1,7 @@
 import cors from 'cors';
 import express from 'express';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import adminRouter from './routes/admin.js';
 import authRouter from './routes/auth.js';
 import careRouter from './routes/care.js';
@@ -12,12 +14,13 @@ import ordersRouter from './routes/orders.js';
 import productsRouter from './routes/products.js';
 import requestsRouter from './routes/requests.js';
 import vetsRouter from './routes/vets.js';
-import { initStore } from './data/store.js';
+import { closePool, runMigrations } from './data/db.js';
 
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 try {
-  process.loadEnvFile();
-} catch {
-  // no .env file present; rely on real environment variables
+  process.loadEnvFile(path.join(projectRoot, '.env'));
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
 }
 
 const app = express();
@@ -33,8 +36,12 @@ try {
 }
 const PORT = process.env.PORT || configuredApiPort || 5000;
 
-// Initialise the data layer (Neon Postgres if DATABASE_URL is set, else db.json)
-await initStore();
+try {
+  await runMigrations();
+} catch (error) {
+  await closePool();
+  throw error;
+}
 
 app.use(
   cors({
@@ -59,7 +66,7 @@ app.use(
 app.use(express.json({ limit: '5mb' }));
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'pethub-backend' });
+  res.json({ ok: true, service: 'pethub-backend', database: 'mysql' });
 });
 
 app.use('/api/auth', authRouter);
@@ -80,6 +87,16 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ message: 'Internal server error' });
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
+  console.log(`PetHub storage: MySQL database "${process.env.MYSQL_DATABASE}"`);
   console.log(`PetHub Express backend running at http://localhost:${PORT}`);
 });
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    server.close(async () => {
+      await closePool();
+      process.exit(0);
+    });
+  });
+}

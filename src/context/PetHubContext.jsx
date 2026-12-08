@@ -66,11 +66,6 @@ export function PetHubProvider({ children }) {
   }, [refresh]);
 
   const wipeAll = useCallback(async () => {
-    try {
-      await api.post('/auth/reset');
-    } catch {
-      // ignore if offline
-    }
     [
       'pethub_user',
       'pethub_users',

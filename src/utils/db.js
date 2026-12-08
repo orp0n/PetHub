@@ -25,30 +25,8 @@ export const DB = {
       console.error('Unable to clear old PetHub browser data:', error);
     }
   },
-  users() {
-    return DB.get('pethub_users', []);
-  },
-  cart() {
-    return DB.get('pethub_cart', []);
-  },
-  cartCount() {
-    return DB.cart().reduce((n, i) => n + i.qty, 0);
-  },
-  cartTotal() {
-    return DB.cart().reduce((n, i) => n + i.price * i.qty, 0);
-  },
   money(n) {
     return 'BDT ' + Number(n).toLocaleString('en-US');
-  },
-  addToCart(id, qty) {
-    const products = DB.get('pethub_products', []);
-    const p = products.find((x) => x.id === id);
-    if (!p) return;
-    const cart = DB.cart();
-    const line = cart.find((x) => x.id === id);
-    if (line) line.qty = Math.min(99, line.qty + qty);
-    else cart.push({ id, name: p.name, price: p.price, qty, g: p.g, brand: p.brand });
-    DB.set('pethub_cart', cart);
   },
   assess(p) {
     const text = ((p.desc || '') + ' ' + (p.health || '')).toLowerCase();
@@ -84,18 +62,6 @@ export const DB = {
     score = Math.round(Math.max(0.8, Math.min(5, score)) * 10) / 10;
     const label = score >= 4.5 ? 'Excellent' : score >= 3.5 ? 'Good' : score >= 2.5 ? 'Fair' : 'Needs attention';
     return { score, label, factors };
-  },
-  notify(title, body, type) {
-    const all = DB.get('pethub_notifications', []);
-    all.unshift({
-      id: 'n' + Date.now(),
-      title,
-      body,
-      at: new Date().toISOString().slice(0, 10),
-      read: false,
-      type: type || 'system',
-    });
-    DB.set('pethub_notifications', all);
   },
 };
 

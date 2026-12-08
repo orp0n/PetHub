@@ -1,18 +1,49 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api, { getApiError } from '../api/client';
 import InnerLayout from '../components/InnerLayout';
 import { usePetHub } from '../context/PetHubContext';
 import { DB } from '../utils/db';
 
+function resizeProfilePhoto(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the selected photo.'));
+    reader.onload = () => {
+      const image = new Image();
+      image.onerror = () => reject(new Error('The selected file is not a valid image.'));
+      image.onload = () => {
+        const size = 512;
+        const scale = Math.min(1, size / Math.max(image.width, image.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(image.width * scale);
+        canvas.height = Math.round(image.height * scale);
+        const context = canvas.getContext('2d');
+        if (!context) {
+          reject(new Error('Could not process the selected photo.'));
+          return;
+        }
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      image.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function ProfilePage() {
   const navigate = useNavigate();
   const { user, logout, wipeAll, refresh, toast } = usePetHub();
+  const photoInputRef = useRef(null);
 
   const [name, setName] = useState(user.name || '');
   const [email, setEmail] = useState(user.email || '');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
+  const [avatar, setAvatar] = useState(user.avatar || '');
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [profileLoaded, setProfileLoaded] = useState(false);
 
   const [cur, setCur] = useState('');
   const [nw, setNw] = useState('');
@@ -21,19 +52,84 @@ export default function ProfilePage() {
     let active = true;
     api
       .get('/auth/profile', { params: { email: user.email } })
-      .then((res) => {
+      .then(async (res) => {
         if (!active) return;
         const u = res.data.user;
         setName(u.name || '');
         setEmail(u.email || '');
         setPhone(u.phone || '');
         setAddress(u.address || '');
+        setAvatar(u.avatar || '');
+        setProfileLoaded(true);
+        DB.set('pethub_user', { ...user, avatar: u.avatar || '' });
+        await refresh();
       })
-      .catch(() => {});
+      .catch((err) => {
+        toast(getApiError(err, 'Could not load your profile details.'));
+      });
     return () => {
       active = false;
     };
   }, [user.email]);
+
+  const handlePhotoChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast('Choose an image file.');
+      return;
+    }
+
+    setPhotoBusy(true);
+    try {
+      const photo = await resizeProfilePhoto(file);
+      const res = await api.put('/auth/profile', {
+        currentEmail: user.email,
+        name: name.trim(),
+        email: user.email,
+        phone: phone.trim(),
+        address: address.trim(),
+        avatar: photo,
+      });
+      if (res.data.user.avatar !== photo) {
+        throw new Error('Restart the PetHub backend to finish updating your profile picture.');
+      }
+      setAvatar(res.data.user.avatar || '');
+      DB.set('pethub_user', { ...user, avatar: res.data.user.avatar || '' });
+      await refresh();
+      toast('Profile picture updated');
+    } catch (err) {
+      toast(getApiError(err, err.message || 'Could not update your profile picture.'));
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleDeletePhoto = async () => {
+    setPhotoBusy(true);
+    try {
+      const res = await api.put('/auth/profile', {
+        currentEmail: user.email,
+        name: name.trim(),
+        email: user.email,
+        phone: phone.trim(),
+        address: address.trim(),
+        avatar: null,
+      });
+      if (res.data.user.avatar !== '') {
+        throw new Error('Restart the PetHub backend to finish removing your profile picture.');
+      }
+      setAvatar(res.data.user.avatar || '');
+      DB.set('pethub_user', { ...user, avatar: res.data.user.avatar || '' });
+      await refresh();
+      toast('Profile picture removed');
+    } catch (err) {
+      toast(getApiError(err, 'Could not remove your profile picture.'));
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -56,7 +152,12 @@ export default function ProfilePage() {
         address: address.trim(),
       });
       const updated = res.data.user;
-      DB.set('pethub_user', { ...user, name: updated.name, email: updated.email });
+      DB.set('pethub_user', {
+        ...user,
+        name: updated.name,
+        email: updated.email,
+        avatar: updated.avatar || avatar,
+      });
       await refresh();
       toast('Profile saved');
     } catch (err) {
@@ -107,10 +208,43 @@ export default function ProfilePage() {
         <div className="pwrap">
           <aside className="who glass">
             <div className="big" id="big">
-              {user.name.charAt(0).toUpperCase()}
+              {avatar ? (
+                <img src={avatar} alt={`${user.name}'s profile`} />
+              ) : (
+                user.name.trim().charAt(0).toUpperCase()
+              )}
             </div>
             <h2 id="wname">{user.name}</h2>
             <p id="wemail">{user.email}</p>
+            <input
+              ref={photoInputRef}
+              className="profile-photo-input"
+              type="file"
+              accept="image/*"
+              onChange={handlePhotoChange}
+              disabled={photoBusy}
+              aria-label="Choose a profile picture"
+            />
+            <div className="profile-photo-actions">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => photoInputRef.current?.click()}
+                disabled={photoBusy || !profileLoaded}
+              >
+                {photoBusy ? 'Updating…' : avatar ? 'Change picture' : 'Add picture'}
+              </button>
+              {avatar && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={handleDeletePhoto}
+                  disabled={photoBusy || !profileLoaded}
+                >
+                  Remove
+                </button>
+              )}
+            </div>
             <div className="chips">
               <span className="chip" id="wrole">
                 {user.role || 'Customer'}

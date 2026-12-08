@@ -79,15 +79,21 @@ export default function VetProfilePage() {
               </div>
               <div>
                 <span>Consultation from</span>
-                <b id="fee">BDT {v.fee}</b>
+                <b id="fee">{v.fee != null ? `BDT ${v.fee}` : 'Not listed'}</b>
               </div>
               <div>
                 <span>Distance</span>
-                <b id="dist">{v.dist}</b>
+                <b id="dist">{v.dist || 'Not available'}</b>
+              </div>
+              <div>
+                <span>Address</span>
+                <b id="address">
+                  {v.address || [v.area, v.city].filter(Boolean).join(', ') || 'Not listed'}
+                </b>
               </div>
               <div>
                 <span>Phone</span>
-                <b id="phone">{v.phone}</b>
+                <b id="phone">{v.phone || 'Not listed'}</b>
               </div>
             </div>
 
@@ -127,26 +133,34 @@ export default function VetProfilePage() {
             <p className="tiny muted" style={{ margin: '0 0 12px' }}>
               Call to confirm the doctor's schedule before you travel.
             </p>
-            <a
-              className="btn btn-primary btn-block"
-              id="call"
-              href={'tel:' + v.phone.replace(/\s/g, '')}
-            >
-              Call now
-            </a>
-            <a
-              className="btn btn-ghost btn-block"
-              id="directions"
-              href={
-                'https://www.google.com/maps/search/' +
-                encodeURIComponent(`${v.name} ${v.area} ${v.city}`)
-              }
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ marginTop: 8 }}
-            >
-              Get directions
-            </a>
+            {v.phone ? (
+              <a
+                className="btn btn-primary btn-block"
+                id="call"
+                href={'tel:' + v.phone.replace(/\s/g, '')}
+              >
+                Call now
+              </a>
+            ) : (
+              <p className="tiny muted">Phone number not listed</p>
+            )}
+            {v.address ? (
+              <a
+                className="btn btn-ghost btn-block"
+                id="directions"
+                href={
+                  'https://www.google.com/maps/search/' +
+                  encodeURIComponent(`${v.name} ${v.address}`)
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ marginTop: 8 }}
+              >
+                Get directions
+              </a>
+            ) : (
+              <p className="tiny muted">Exact address not listed</p>
+            )}
             <hr className="hr" />
             <p className="tiny muted" style={{ margin: 0 }}>
               PetHub lists clinics but does not book appointments. Figures shown are indicative.

@@ -6,6 +6,7 @@ import InnerLayout from '../components/InnerLayout';
 import { usePetHub } from '../context/PetHubContext';
 import { DB } from '../utils/db';
 import { getSpeciesSearchType } from '../utils/petSearch';
+import { BANGLADESH_DIVISIONS } from '../data/bangladeshDivisions';
 
 export default function AdoptPage() {
   const [searchParams] = useSearchParams();
@@ -134,11 +135,9 @@ export default function AdoptPage() {
             <h4>Location</h4>
             <select className="inp" value={loc} onChange={(e) => setLoc(e.target.value)}>
               <option>Anywhere in Bangladesh</option>
-              <option>Dhaka</option>
-              <option>Chattogram</option>
-              <option>Sylhet</option>
-              <option>Khulna</option>
-              <option>Rajshahi</option>
+              {BANGLADESH_DIVISIONS.map((division) => (
+                <option key={division}>{division}</option>
+              ))}
             </select>
 
             <h4>Age</h4>

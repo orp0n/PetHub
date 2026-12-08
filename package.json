@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node scripts/dev.js",
     "dev:backend": "node \"PetHub Backend/server.js\"",
-    "build": "vite build",
+    "db:migrate": "npm --prefix \"PetHub Backend\" run migrate",
+    "build": "vite build && node scripts/copy-sql.js",
     "preview": "vite preview"
   },
   "dependencies": {

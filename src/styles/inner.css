@@ -40,9 +40,10 @@
 .inner-page .navlinks a.on { background: #fff; color: var(--rose-deep); font-weight: 650; box-shadow: 0 8px 20px -14px rgba(96, 38, 44, .7); }
 .inner-page .navactions { display: flex; align-items: center; gap: 8px; }
 .inner-page .avatar {
-  width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: #7A2F25;
+  width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; padding: 0; font-weight: 700; font-size: 14px; color: #7A2F25;
   background: linear-gradient(150deg, #FFD8C8, #F09A80); border: 2px solid rgba(255, 255, 255, .9);
 }
+.inner-page .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .inner-page .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 999px;
   padding: 12px 20px; font-weight: 650; font-size: 14.5px; transition: transform .18s, box-shadow .18s, background .18s;
@@ -173,13 +174,25 @@
 .pet-details-page .detail { display: grid; grid-template-columns: 1.25fr .95fr; gap: 14px; align-items: start; }
 .pet-details-page .hero-pet { border-radius: 28px; overflow: hidden; min-height: 420px; position: relative; display: grid; place-items: center; }
 .pet-details-page .hero-pet svg { opacity: .9; }
+.pet-details-page .hero-pet img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pet-details-page .hero-photo-open { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.pet-details-page .hero-photo-open:focus-visible { outline: 3px solid #fff; outline-offset: -6px; border-radius: inherit; }
+.pet-details-page .pet-photo-thumbnails { display: flex; gap: 10px; overflow-x: auto; margin-top: 10px; padding: 2px 2px 6px; }
+.pet-details-page .pet-photo-thumbnail { width: 72px; height: 64px; flex: 0 0 auto; overflow: hidden; padding: 0; border: 2px solid transparent; border-radius: 12px; background: rgba(255, 255, 255, .7); cursor: pointer; }
+.pet-details-page .pet-photo-thumbnail.on { border-color: var(--rose-deep); box-shadow: 0 0 0 2px var(--ring); }
+.pet-details-page .pet-photo-thumbnail img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.pet-details-page .pet-photo-lightbox { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 56px 24px; background: rgba(20, 15, 16, .94); }
+.pet-details-page .pet-photo-lightbox > img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+.pet-details-page .pet-photo-lightbox-close { position: absolute; top: 16px; right: 20px; width: 44px; height: 44px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 50%; background: rgba(255, 255, 255, .12); color: #fff; font-size: 30px; line-height: 1; cursor: pointer; }
+.pet-details-page .pet-photo-lightbox-close:hover { background: rgba(255, 255, 255, .24); }
+.pet-details-page .pet-photo-lightbox-count { position: absolute; bottom: 18px; color: #fff; font-size: 13px; }
 .pet-details-page .facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 16px; }
 .pet-details-page .fact { background: rgba(255, 255, 255, .7); border: 1px solid rgba(255, 255, 255, .95); border-radius: 14px; padding: 12px 14px; }
 .pet-details-page .fact span { display: block; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .pet-details-page .fact b { font-size: 14.5px; font-weight: 650; }
 .pet-details-page .shelter { display: flex; gap: 12px; align-items: center; margin-top: 14px; }
 .pet-details-page .shelter .av { width: 44px; height: 44px; border-radius: 14px; background: linear-gradient(150deg, #FFD8C8, #F09A80); display: grid; place-items: center; font-weight: 800; color: #7A2F25; }
-.pet-details-page .reqform { padding: 22px; border-radius: 24px; position: sticky; top: 86px; }
+.pet-details-page .reqform { padding: 22px; border-radius: 24px; }
 .pet-details-page .reqform h3 { font-size: 17px; margin-bottom: 4px; }
 .pet-details-page .reqform p.sub { font-size: 13px; color: var(--muted); margin: 0 0 16px; }
 .pet-details-page .reqform .inp { margin-bottom: 12px; }
@@ -219,6 +232,10 @@
 .post-pet-page .filelabel { display: inline-flex; align-items: center; gap: 8px; background: #fff; border: 1px solid rgba(120, 60, 60, .16); border-radius: 999px; padding: 11px 18px; font-size: 13.5px; font-weight: 650; cursor: pointer; }
 .post-pet-page .preview { margin-bottom: 14px; }
 .post-pet-page .preview img { max-height: 180px; border-radius: 16px; display: block; }
+.post-pet-page .photo-previews { display: flex; flex-wrap: wrap; gap: 10px; }
+.post-pet-page .photo-preview { position: relative; }
+.post-pet-page .photo-preview img { width: 110px; height: 92px; object-fit: cover; }
+.post-pet-page .photo-remove { position: absolute; top: 5px; right: 5px; width: 24px; height: 24px; border: 0; border-radius: 50%; background: rgba(36, 19, 24, .75); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
 .post-pet-page .sw { width: 44px; height: 36px; border-radius: 12px; border: 2px solid transparent; cursor: pointer; }
 .post-pet-page .sw.on { border-color: #E24A36; box-shadow: 0 0 0 3px rgba(232, 93, 74, .25); }
 .post-pet-page .tips { padding: 22px; border-radius: 24px; position: sticky; top: 86px; }
@@ -530,7 +547,10 @@
 /* profile.html */
 .profile-page .pwrap { display: grid; grid-template-columns: .85fr 1.15fr; gap: 14px; align-items: start; }
 .profile-page .who { padding: 26px; border-radius: 26px; text-align: center; }
-.profile-page .who .big { width: 84px; height: 84px; border-radius: 50%; margin: 0 auto 14px; display: grid; place-items: center; font-size: 30px; font-weight: 800; color: #7A2F25; background: linear-gradient(150deg, #FFD8C8, #F09A80); border: 3px solid #fff; }
+.profile-page .who .big { width: 84px; height: 84px; border-radius: 50%; margin: 0 auto 14px; display: grid; place-items: center; overflow: hidden; font-size: 30px; font-weight: 800; color: #7A2F25; background: linear-gradient(150deg, #FFD8C8, #F09A80); border: 3px solid #fff; }
+.profile-page .who .big img { width: 100%; height: 100%; object-fit: cover; }
+.profile-page .profile-photo-input { display: none; }
+.profile-page .profile-photo-actions { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
 .profile-page .who h2 { font-size: 20px; }
 .profile-page .who p { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
 .profile-page .who .chips { display: flex; gap: 6px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }

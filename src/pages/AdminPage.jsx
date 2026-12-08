@@ -90,7 +90,7 @@ export default function AdminPage() {
   ).slice(0, 6);
 
   return (
-    <InnerLayout activeNav="dash" pageClass="admin-page" title="Admin dashboard — PetHub">
+    <InnerLayout activeNav="dash" pageClass="admin-page" title="Admin dashboard | PetHub">
       <div className="wrap">
         <div className="pagehead">
           <div>

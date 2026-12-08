@@ -14,7 +14,6 @@ export default function RegisterPage() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [pass, setPass] = useState('');
-  const [role, setRole] = useState('Customer');
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
 
@@ -46,7 +45,6 @@ export default function RegisterPage() {
         email: cleanEmail,
         phone: cleanPhone,
         password: pass,
-        role,
       });
       const u = res.data.user;
       DB.set('pethub_user', { name: u.name, email: u.email, role: u.role });
@@ -93,7 +91,10 @@ export default function RegisterPage() {
 
         <div className="panel glass">
           <h1>Create your account</h1>
-          <p className="sub">It takes less than a minute.</p>
+          <p className="sub">
+            Create a PetHub user account in less than a minute. Admin accounts are provided
+            separately and can sign in here.
+          </p>
 
           <div className={`err${error ? ' on' : ''}`} id="err">
             {error}
@@ -156,30 +157,6 @@ export default function RegisterPage() {
                 value={pass}
                 onChange={(e) => setPass(e.target.value)}
               />
-            </div>
-
-            <label>I am joining as</label>
-            <div className="roles" style={{ gridTemplateColumns: '1fr' }}>
-              <label className="role">
-                <input
-                  type="radio"
-                  name="role"
-                  value="Customer"
-                  checked={role === 'Customer'}
-                  onChange={() => setRole('Customer')}
-                />
-                <span>Pet owner / adopter</span>
-              </label>
-              <label className="role">
-                <input
-                  type="radio"
-                  name="role"
-                  value="Shelter"
-                  checked={role === 'Shelter'}
-                  onChange={() => setRole('Shelter')}
-                />
-                <span>Shelter / rescue</span>
-              </label>
             </div>
 
             <button className="btn btn-primary" type="submit">

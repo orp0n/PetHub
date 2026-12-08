@@ -4,6 +4,7 @@ import api, { getApiError } from '../api/client';
 import { PawSvg, PinIcon, SearchIcon } from '../components/Icons';
 import { usePetHub } from '../context/PetHubContext';
 import { getSpeciesSearchType } from '../utils/petSearch';
+import { BANGLADESH_DIVISIONS } from '../data/bangladeshDivisions';
 
 export default function HomePage() {
   const { user, logout, toast } = usePetHub();
@@ -223,11 +224,9 @@ export default function HomePage() {
                 <PinIcon />
                 <select id="loc" value={loc} onChange={(e) => setLoc(e.target.value)}>
                   <option>Anywhere in Bangladesh</option>
-                  <option>Dhaka</option>
-                  <option>Chattogram</option>
-                  <option>Sylhet</option>
-                  <option>Khulna</option>
-                  <option>Rajshahi</option>
+                  {BANGLADESH_DIVISIONS.map((division) => (
+                    <option key={division}>{division}</option>
+                  ))}
                 </select>
               </label>
               <button className="btn btn-primary" id="searchBtn" onClick={handleSearch}>
@@ -263,6 +262,22 @@ export default function HomePage() {
                   className="petmedia"
                   style={{ background: `linear-gradient(150deg,${p.g[0]},${p.g[1]})` }}
                 >
+                  {(p.images?.find(Boolean) || p.img) && (
+                    <img
+                      src={p.images?.find(Boolean) || p.img}
+                      alt={p.name}
+                      onError={(e) => {
+                        e.currentTarget.hidden = true;
+                      }}
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        position: 'absolute',
+                        inset: 0,
+                      }}
+                    />
+                  )}
                   <PawSvg
                     className="pawmark"
                     width={76}

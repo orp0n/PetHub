@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { readDB, writeDB } from '../data/store.js';
+import { asyncHandler, findUser, query, withTransaction } from '../data/store.js';
+import { analyzeImages, toCocoaResult } from '../aiClient.js';
 
 const router = Router();
 
@@ -14,7 +15,7 @@ const RULES = [
   },
   {
     k: ['scratch', 'itch', 'itchy', 'skin', 'fur loss', 'hair fall'],
-    a: `Scratching can come from fleas, a skin infection, an allergy or dry skin.\n1. Check for fleas and flea dirt near the tail base.\n2. Look for redness, scabs or bald patches.\n3. If it lasts more than a few days, or there is bleeding, see a vet — the Vets page lists clinics near you.\nYou can also run a photo through Scratch check for a quick 0–1 condition score.`,
+    a: `Scratching can come from fleas, a skin infection, an allergy or dry skin.\n1. Check for fleas and flea dirt near the tail base.\n2. Look for redness, scabs or bald patches.\n3. If it lasts more than a few days, or there is bleeding, see a vet — the Vets page lists clinics near you.\nYou can also run a photo through Scratch check for a quick 0–100 health score.`,
   },
   {
     k: ['adopt', 'adoption'],
@@ -106,105 +107,136 @@ function getEmail(req) {
     .toLowerCase();
 }
 
-router.get('/chat', (req, res) => {
-  const email = getEmail(req);
-  const db = readDB();
-  const history = db.chats[email] || [];
-  res.json({ history: history.slice(-12) });
-});
+async function getConversation(email, create = false) {
+  const user = email === 'guest' ? null : await findUser(email);
+  const where = user ? 'user_id = ?' : 'guest_key = ?';
+  const owner = user ? user.id : email || 'guest';
+  let rows = await query(
+    `SELECT id FROM ai_conversations WHERE ${where} AND conversation_status = 'open' LIMIT 1`,
+    [owner]
+  );
+  if (!rows.length && create) {
+    try {
+      await query(
+        'INSERT INTO ai_conversations (user_id, guest_key, provider) VALUES (?, ?, ?)',
+        [user?.id || null, user ? null : owner, 'rule_based']
+      );
+    } catch (error) {
+      if (error.code !== 'ER_DUP_ENTRY') throw error;
+    }
+    rows = await query(
+      `SELECT id FROM ai_conversations WHERE ${where} AND conversation_status = 'open' LIMIT 1`,
+      [owner]
+    );
+  }
+  return rows[0]?.id || null;
+}
 
-router.delete('/chat', (req, res) => {
-  const email = getEmail(req);
-  const db = readDB();
-  delete db.chats[email];
-  writeDB(db);
+async function readHistory(conversationId, limit = 12) {
+  if (!conversationId) return [];
+  const rows = await query(
+    `SELECT speaker, message_text, created_at
+     FROM ai_messages WHERE conversation_id = ?
+     ORDER BY id DESC LIMIT ?`,
+    [conversationId, limit]
+  );
+  return rows.reverse().map((row) => ({
+    who: row.speaker === 'user' ? 'me' : 'bot',
+    text: row.message_text,
+    at: new Date(row.created_at).getTime(),
+  }));
+}
+
+router.get('/chat', asyncHandler(async (req, res) => {
+  const conversationId = await getConversation(getEmail(req));
+  res.json({ history: await readHistory(conversationId) });
+}));
+
+router.delete('/chat', asyncHandler(async (req, res) => {
+  const conversationId = await getConversation(getEmail(req));
+  if (conversationId) {
+    await query('DELETE FROM ai_messages WHERE conversation_id = ?', [conversationId]);
+  }
   res.json({ ok: true });
-});
+}));
 
-router.post('/chat', async (req, res) => {
+router.post('/chat', asyncHandler(async (req, res) => {
   const email = getEmail(req);
   const text = String(req.body.text || '').trim();
   const userName = String(req.body.userName || 'Friend');
   if (!text) return res.status(400).json({ message: 'Message cannot be empty.' });
 
-  const db = readDB();
+  const conversationId = await getConversation(email, true);
+  if (!conversationId) throw new Error('Could not create an AI conversation.');
   const firstName = userName.split(' ')[0];
-  const userMsg = { who: 'me', text, at: Date.now() };
-
-  const history = db.chats[email] || [];
-
+  const history = await readHistory(conversationId, 8);
   let replyText;
+  let provider = 'gemini';
   try {
     replyText = await askGemini(text, firstName, history);
   } catch (err) {
     console.error('Gemini error:', err.message);
     replyText = null;
   }
-  if (!replyText) replyText = answer(text, firstName);
+  if (!replyText) {
+    provider = 'rule_based';
+    replyText = answer(text, firstName);
+  }
 
+  const userMsg = { who: 'me', text, at: Date.now() };
   const botMsg = { who: 'bot', text: replyText, at: Date.now() };
+  await withTransaction(async (connection) => {
+    await connection.execute(
+      `INSERT INTO ai_messages (conversation_id, speaker, message_text)
+       VALUES (?, 'user', ?), (?, 'assistant', ?)`,
+      [conversationId, text, conversationId, replyText]
+    );
+    await connection.execute(
+      `UPDATE ai_conversations
+       SET provider = ?, updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?`,
+      [provider, conversationId]
+    );
+  });
+  res.json({ userMsg, botMsg, history: await readHistory(conversationId) });
+}));
 
-  history.push(userMsg, botMsg);
-  db.chats[email] = history.slice(-40);
-  writeDB(db);
-
-  res.json({ userMsg, botMsg, history: db.chats[email].slice(-12) });
-});
-
-router.post('/scratch-check', (req, res) => {
+router.post('/scratch-check', asyncHandler(async (req, res) => {
   const email = getEmail(req);
-  const imageLength = Number(req.body.imageLength || 0);
-  if (!imageLength) return res.status(400).json({ message: 'Choose a photo first.' });
+  const image = String(req.body.image || '');
+  if (!image) return res.status(400).json({ message: 'Choose a photo first.' });
+  if (!/^data:image\/(?:jpeg|png|webp);base64,/.test(image)) {
+    return res.status(400).json({ message: 'Choose a valid image file.' });
+  }
 
-  const seed = (imageLength % 47) / 47;
-  const score = Math.round((0.42 + seed * 0.5) * 100) / 100;
-  const band =
-    score < 0.35
-      ? 'Low risk'
-      : score < 0.6
-      ? 'Mild irritation'
-      : score < 0.8
-      ? 'Moderate irritation'
-      : 'High — see a vet';
-  const bandClass = score < 0.6 ? '' : score < 0.8 ? 'warn' : 'rose';
-  const rows = [
-    ['Redness detected', score > 0.45 ? 'Yes' : 'No'],
-    ['Possible hair thinning', score > 0.6 ? 'Yes' : 'No'],
-    [
-      'Estimated scratching frequency',
-      score > 0.75 ? 'Frequent' : score > 0.5 ? 'Occasional' : 'Low',
-    ],
-    ['Confidence', '0.86'],
-  ];
-  const advice =
-    score < 0.35
-      ? 'The coat and skin look clean in this photo. Keep the usual flea prevention and check again in two weeks.'
-      : score < 0.6
-      ? 'Some irritation is possible. Check for fleas, bathe with a mild pet shampoo, and watch for 3–4 days. If it spreads, see a vet.'
-      : score < 0.8
-      ? 'Signs of moderate irritation. Book a vet visit in the next few days and avoid new food or shampoo until they are seen.'
-      : 'The model sees strong signs of irritation. Please see a vet soon — the Vets page lists clinics with phone numbers.';
+  let ai;
+  try {
+    ai = await analyzeImages([image]);
+  } catch (err) {
+    console.error('AI service error:', err.message);
+    return res.status(502).json({ message: 'The AI is unavailable right now. Please try again in a minute.' });
+  }
 
-  const db = readDB();
-  const recs = db.scans[email] || [];
-  recs.unshift({ at: new Date().toISOString().slice(0, 10), score });
-  db.scans[email] = recs.slice(0, 10);
-  writeDB(db);
+  const user = email === 'guest' ? null : await findUser(email);
+  await query('INSERT INTO scratch_checks (user_id, score) VALUES (?, ?)', [user?.id || null, ai.health_score / 100]);
 
-  res.json({ score, meter: score * 100, band, bandClass, rows, advice });
-});
+  res.json(toCocoaResult(ai));
+}));
 
-router.post('/newsletter', (req, res) => {
+router.post('/newsletter', asyncHandler(async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(email)) {
     return res.status(400).json({ message: 'Please enter a valid email.' });
   }
-  const db = readDB();
-  if (!db.newsletter.includes(email)) {
-    db.newsletter.push(email);
-    writeDB(db);
-  }
+  await query(
+    `INSERT INTO newsletter_subscriptions (email, subscription_status)
+     VALUES (?, 'active')
+     ON DUPLICATE KEY UPDATE
+       subscription_status = 'active',
+       updated_at = CURRENT_TIMESTAMP`,
+    [email]
+  );
   res.json({ ok: true });
-});
+}));
 
 export default router;
